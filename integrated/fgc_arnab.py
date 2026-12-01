@@ -62,6 +62,7 @@ trace_queue = queue.Queue()
     
 moon_interaction_flag = threading.Event()
 using_HD108_flag = threading.Event()
+recall_range_change_flag = threading.Event()
 
 if using_HD108:
     using_HD108_flag.set()
@@ -100,7 +101,7 @@ if using_pi:
 
     # camera.start(show_preview=False)
 
-    from gpiozero import Button
+    from gpiozero import Button, RotaryEncoder
 
     # --- Button Callbacks ---
     def trigger_interaction():
@@ -143,6 +144,23 @@ if using_pi:
 
     if not with_light_button.is_pressed:
         disable_lights()
+
+    total_rotor_steps = 36 
+    rotor_start = RotaryEncoder(18, 19, max_steps=1000)
+    rotor_end = RotaryEncoder(20, 21, max_steps=1000)
+
+    def rotor_start_changed():
+        print(f"Rotor start changed: {rotor_start.steps}")
+        recall_range_change_flag.set()  # Set the event flag when the rotor start changes
+
+    def rotor_end_changed():
+        print(f"Rotor end changed: {rotor_end.steps}")
+        recall_range_change_flag.set()  # Set the event flag when the rotor end changes
+
+    rotor_start.when_rotated = rotor_start_changed
+    rotor_end.when_rotated = rotor_end_changed
+
+
 
 if using_HD108:
     import spidev
@@ -627,6 +645,38 @@ def capture_thread_target():
         canvas = np.ones((500, 800, 3)).astype(np.uint8)
         cv2.imshow('frame', canvas)
 
+    existing_data = cover.retrieve()
+    if len(existing_data) == 0:
+        print("No existing data found. Starting birth sequence.")
+        if using_HD108_flag.is_set():
+            colors_16bit = [(6, 2**16-1, 2**16-1, 2**16-1)]*num_leds
+            send_hd108_colors_with_brightness(colors_16bit)
+            send_hd108_colors_with_brightness(colors_16bit)
+
+        dominantColor(5)  # Capture an initial image to establish a baseline
+
+        if using_HD108_flag.is_set():
+            colors_16bit = [(1, 0, 0, 0)]*num_leds
+            send_hd108_colors_with_brightness(colors_16bit)
+            send_hd108_colors_with_brightness(colors_16bit)
+
+        dominantColor(5) # Capture a second image for animation to start with
+    else: 
+        print("Existing data found. Starting from last known state.")
+
+        record = existing_data[-1]  # Get the last record
+        trace = helper_classes.Trace(record["vc"], record["vc_px"], 
+                                    traces_storing_mode="vaooo", 
+                                    supplemental_colors= [record["ac1"], record["ac2"], record["ac3"], record["ac4"]], 
+                                    supplemental_counts = [record["ac1_px"], record["ac2_px"], record["ac3_px"], record["ac4_px"]]) 
+        trace_queue.put(trace)  
+        # Let the animation thread take this queue 
+
+        # if using_HD108_flag.is_set():
+        #     colors_16bit = [(1, 0, 0, 0)]*num_leds
+        #     send_hd108_colors_with_brightness(colors_16bit)
+        #     send_hd108_colors_with_brightness(colors_16bit)
+
     time_elapsed = 0 
 
     while True:
@@ -828,8 +878,10 @@ def animation_thread_target():
             current_time = datetime.fromtimestamp(time.time(), tz=ZoneInfo("America/Vancouver"))
             illum, trend = moon_helper.get_illumination_and_trend(current_time)
             moon_frame = moon_helper.generate_moon_frame(illum, trend)
-            if not last_interaction_flag or time.time()//3600 != last_interaction_time:
+            if not last_interaction_flag or time.time()//3600 != last_interaction_time \
+                    or recall_range_change_flag.is_set():
                 last_interaction_time = time.time()//3600
+                recall_range_change_flag.clear()
                 # if new interaction
                 #load the up-to-date cover image
                 cover_img = "archive.png"
@@ -840,6 +892,7 @@ def animation_thread_target():
                     print("🌙 empty archive cover image")
                     if using_HD108_flag.is_set():
                         send_hd108_colors_with_brightness(moon_frame)
+                        send_hd108_colors_with_brightness(moon_frame)
                         time.sleep(2)
                     continue
 
@@ -849,11 +902,15 @@ def animation_thread_target():
                 existing_record_colors = []
                 existing_record_counts = []
                 existing_hours = []
-                for record in data:
-                    # Extract main color using regex
+                data_start = 0
+                data_end = len(data)
+                if using_pi: 
+                    data_start = int(rotor_start.steps/total_rotor_steps*len(data))
+                    # Do I add 1 here???
+                    data_end = 1 + int(rotor_end.steps/total_rotor_steps*len(data))
+                for record in data[data_start:data_end]:
                     existing_record_colors.append([record["vc"], record["ac1"], record["ac2"], record["ac3"], record["ac4"]])
                     existing_record_counts.append([record["vc_px"], record["ac1_px"], record["ac2_px"], record["ac3_px"], record["ac4_px"]])
-                    # vibrant_colors.append(record["vc"])
                     existing_hours.append(record["timestamp"])
 
                 if len(existing_hours)>0:
@@ -861,6 +918,7 @@ def animation_thread_target():
                     existing_data_indices = moon_helper.find_matched_indices(current_time, existing_hours)
                     if using_HD108_flag.is_set():
                         # match the illuminance here... 
+                        send_hd108_colors_with_brightness(moon_frame)
                         send_hd108_colors_with_brightness(moon_frame)
                     if len(existing_data_indices) > 0:
                         # New valid moon interaction; see scenario A in diagram
@@ -959,7 +1017,8 @@ def animation_thread_target():
                         f = hold_plan[0]
                         frame = f[1:].reshape(-1, 4)
                         if using_HD108_flag.is_set():
-                            #TODO: This is not showing actually
+                            #TODO: This is not showing actually -- how about now? 
+                            send_hd108_colors_with_brightness(frame)
                             send_hd108_colors_with_brightness(frame)
                         time.sleep(1/animation_fps)
                         continue
