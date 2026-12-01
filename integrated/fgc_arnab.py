@@ -147,8 +147,8 @@ if using_pi:
         disable_lights()
 
     total_rotor_steps = 36 
-    rotor_start = RotaryEncoder(18, 19, max_steps=1000)
-    rotor_end = RotaryEncoder(20, 21, max_steps=1000)
+    rotor_start = RotaryEncoder(5, 6, max_steps=1000)
+    rotor_end = RotaryEncoder(23, 24, max_steps=1000)
 
     def rotor_start_changed():
         print(f"Rotor start changed: {rotor_start.steps}")
@@ -1056,7 +1056,7 @@ def animation_thread_target():
                 target_keyframe = generate_frame_from_trace_tracks(trace, tracks)
                 # animation_fps = default_animation_fps
                 if is_running_live:
-                    animation_length = int(day_length*60*animation_fps*0.8) # 0.8 = a pause for computation time
+                    animation_length = int(day_length*60/fast_track_count*animation_fps*0.8) # 0.8 = a pause for computation time
                 print("animation length", animation_length, "animation_fps", animation_fps)
                 progress = 0
                 animation_plan = interpolate_two_frames(start_keyframe, target_keyframe, animation_length)

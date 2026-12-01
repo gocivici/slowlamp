@@ -1,7 +1,7 @@
 {
     "using_pi": false,
     "day_length" : 60,
-    "animation_fps" : 0.5,
+    "animation_fps" : 1,
     "fast_track_count": 12,
     "using_HD108" : false,
     "diyVersion" : false,
