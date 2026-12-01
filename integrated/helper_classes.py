@@ -492,7 +492,7 @@ def oklab_to_srgb_255(oklab_vec):
     oklab_mapped = gamut_map_oklab_perceptual(oklab_vec)
     lsrgb = oklab_to_linear_srgb(oklab_mapped)
     # srgb = _linear_to_srgb(lsrgb)
-    return srgb*255
+    return lsrgb*255
 
 def convert_frame_to_oklab(frame):
     oklab_frame = np.zeros_like(frame)

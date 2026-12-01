@@ -28,6 +28,7 @@ import colour
 
 import cover
 import json
+import copy
 
 
 def loadConfig(pathtofile):
@@ -46,7 +47,7 @@ using_HD108 = configData.get("using_HD108")
 has_animation = configData.get("has_animation")
 diyVersion = configData.get("diyVersion")
 display_cv2_window = configData.get("display_cv2_window")
-fast_stream_interval = configData.get("fast_stream_interval")*60
+fast_track_count = configData.get("fast_track_count") # number of captures between two saved records
 
 if has_animation:
     import correct_color_HD108
@@ -248,7 +249,7 @@ font_scale = 0.5  # Font scale (size)
 thickness = 1  # Thickness of the text
 
 previous_img = None
-
+slow_previous_img = None
 
 color_max_distance = 12
 
@@ -334,9 +335,9 @@ def get_colors_from_difference(current_img, previous_img, num_colors, separate_v
 
     # cv2.imwrite('substract.png', fgimg)
     #-------------------------Color Detection-----------------------------------
-    largest_color = np.array([255, 255, 255, 0])
-    vibrant_color = np.array([255, 255, 255, 0])
-    
+    largest_color = np.array([255, 255, 255])
+    vibrant_color = np.array([255, 255, 255])
+
     # image_rgb = cv2.cvtColor(fgimg,cv2.COLOR_BGR2RGB) #convert to RGB image
     image_rgb = fgimg
     # cv2.imshow("image-rgb", image_rgb)
@@ -347,8 +348,8 @@ def get_colors_from_difference(current_img, previous_img, num_colors, separate_v
     # print(f"background removed : {imgNoB}")
 
     if len(imgNoB.flatten()) <= num_colors * kmeans_lab_medoids_spread.OVERSAMPLE_FACTOR*3: 
-        largest_color = np.array([255, 255, 255, 0]).astype(np.uint8)
-        vibrant_color = np.array([255, 255, 255, 0]).astype(np.uint8)
+        largest_color = np.array([255, 255, 255]).astype(np.uint8)
+        vibrant_color = np.array([255, 255, 255]).astype(np.uint8)
         if not separate_vibrant:
             return diff_preview, [largest_color]*(num_colors), [0]*(num_colors)
 
@@ -479,9 +480,9 @@ def display_diagnostic_at_main(canvas, prev_preview, curr_preview, diff_preview,
             canvas = cv2.ellipse(canvas,circle_center,(vibrant_radius, vibrant_radius), angle_per_swatch, i*angle_per_swatch, (i+1)*angle_per_swatch,
                                 trace_vibrant_color, -1)
             
-            if i >= 23:
-                # clear "stored" traces used in diagonstic visualization
-                stored_traces = []
+            # if i >= 23:
+            #     # clear "stored" traces used in diagonstic visualization
+            #     stored_traces = []
 
         largest_color = supplemental_colors[0]
         lg_count = supplemental_counts[0]
@@ -501,15 +502,17 @@ def display_diagnostic_at_main(canvas, prev_preview, curr_preview, diff_preview,
 
         return canvas
 
-def dominantColor(waitTime):
+def dominantColor(deadline, is_slow_track = False):
     # time.sleep(waitTime)
-    global previous_img, stored_traces, canvas
+    global previous_img, stored_traces, canvas, slow_previous_img
 
     if previous_img is None:
         previous_img = capture_image()
         print("taking first picture")
+        slow_previous_img = copy.copy(previous_img)
 
-            
+    waitTime = max(0, deadline - time.time())
+
     print("Waiting seconds or a 'c' key press:", waitTime)
     user_triggered = False
     if waitTime > 0:
@@ -521,7 +524,10 @@ def dominantColor(waitTime):
     if display_cv2_window:
         canvas = np.ones((500, 800, 3)).astype(np.uint8)
 
-    prev_preview = resize_to_max(previous_img, feed_preview_size)
+    if is_slow_track:
+        prev_preview = resize_to_max(slow_previous_img, feed_preview_size)
+    else:
+        prev_preview = resize_to_max(previous_img, feed_preview_size)
 
     # Capture the new image
     current_img = capture_image()
@@ -535,28 +541,30 @@ def dominantColor(waitTime):
         filename_time = datetime.now().strftime("%Y%m%d_%H%M%S")
         cv2.imwrite(f'curim_{filename_time}.png', current_img_bgr)
         print("saved current image", f'curim_{filename_time}.png')
-    # cv2.imwrite('previm.png', previous_img)
     
 
-    # isFastTrack = False
     needed_clusters = 5
-    diff_preview, vibrant_color, vr_count, supplemental_colors, supplemental_counts = get_colors_from_difference(current_img, previous_img, needed_clusters)
+
+    if is_slow_track:
+        diff_preview, vibrant_color, vr_count, supplemental_colors, supplemental_counts = get_colors_from_difference(current_img, slow_previous_img, needed_clusters)
+    else:
+        diff_preview, vibrant_color, vr_count, supplemental_colors, supplemental_counts = get_colors_from_difference(current_img, previous_img, needed_clusters)
 
     if supplemental_counts[0] == 0: #empty clustering 
-        
-        trace = helper_classes.Trace(vibrant_color, vr_count, traces_storing_mode="vaooo", supplemental_colors= supplemental_colors, supplemental_counts = supplemental_counts)
-        stored_traces.append(trace)
-        if not user_triggered:
-            storage_file.writelines([trace.print_trace()])
-        if has_animation:
-            trace_queue.put(trace)
-        time_elapsed = time.time() - start_time_seconds  
-        return (supplemental_colors[0], 0), (vibrant_color, 0),  time_elapsed
-    
-    trace = helper_classes.Trace(vibrant_color, vr_count,  
-                  traces_storing_mode="vaooo", 
-                    supplemental_colors = supplemental_colors,
-                    supplemental_counts = supplemental_counts )
+        if len(stored_traces) > 0:
+            # copy the last trace for display (even in slow track??) 
+            trace = stored_traces[-1]
+        else:
+            # will show a blank screen if no previous trace exists in this runtime... 
+            # but it shouldn't happen in most cases
+            trace = helper_classes.Trace(vibrant_color, vr_count, traces_storing_mode="vaooo", 
+                                            supplemental_colors= supplemental_colors, 
+                                         supplemental_counts = supplemental_counts)
+    else:
+        trace = helper_classes.Trace(vibrant_color, vr_count,  
+                    traces_storing_mode="vaooo", 
+                        supplemental_colors = supplemental_colors,
+                        supplemental_counts = supplemental_counts )
     
     stored_traces.append(trace)
     if not user_triggered:
@@ -570,20 +578,22 @@ def dominantColor(waitTime):
     if display_cv2_window:
         canvas = display_diagnostic_at_main(canvas, prev_preview, curr_preview, diff_preview, vibrant_color, vr_count, supplemental_colors, supplemental_counts)
 
-    if not user_triggered:
+    if not user_triggered and is_slow_track:
         record = [tuple(vibrant_color), vr_count,
             tuple(supplemental_colors[0]), supplemental_counts[0], tuple(supplemental_colors[1]), supplemental_counts[1],
             tuple(supplemental_colors[2]), supplemental_counts[2], tuple(supplemental_colors[3]), supplemental_counts[3], int(time.time()//3600)]
-        print("record: ", record)
+        print("[SAVED] record: ", record)
         cover.save(*record, isFastTrack=False)
         # existing_record_colors.append([record[0], record[2], record[4], record[6], record[8]])
         # existing_record_counts.append([record[1], record[3], record[5], record[7], record[9]])
         # existing_hours.append(record[10])
 
     previous_img = current_img
+    if is_slow_track:
+        slow_previous_img = current_img
 
     time_elapsed = time.time() - start_time_seconds  
-    return (supplemental_colors[0], supplemental_counts[0]), (vibrant_color, vr_count), time_elapsed
+    return (supplemental_colors[0], supplemental_counts[0]), (vibrant_color, vr_count), time_elapsed, user_triggered
 
 
 def saveColor(color_array, filename = "archive.png"):
@@ -653,14 +663,14 @@ def capture_thread_target():
             send_hd108_colors_with_brightness(colors_16bit)
             send_hd108_colors_with_brightness(colors_16bit)
 
-        dominantColor(5)  # Capture an initial image to establish a baseline
+        dominantColor(5, is_slow_track=True)  # Capture an initial image to establish a baseline
 
         if using_HD108_flag.is_set():
             colors_16bit = [(1, 0, 0, 0)]*num_leds
             send_hd108_colors_with_brightness(colors_16bit)
             send_hd108_colors_with_brightness(colors_16bit)
 
-        dominantColor(5) # Capture a second image for animation to start with
+        dominantColor(5, is_slow_track=True) # Capture a second image for animation to start with
     else: 
         print("Existing data found. Starting from last known state.")
 
@@ -677,10 +687,24 @@ def capture_thread_target():
         #     send_hd108_colors_with_brightness(colors_16bit)
         #     send_hd108_colors_with_brightness(colors_16bit)
 
-    time_elapsed = 0 
+    cycle_len = day_length * 60
+    interval = cycle_len / fast_track_count
+    cycle_start = time.time()
 
     while True:
-        largest_color, vibrant_color, time_elapsed = dominantColor(day_length*60-time_elapsed) #time in seconds
+        for i in range(1, fast_track_count):
+            deadline = cycle_start + i * interval
+            dominantColor(deadline, is_slow_track=False)
+
+        deadline = cycle_start + cycle_len
+        largest_color, vibrant_color, time_elapsed, user_triggered = dominantColor(deadline, is_slow_track=True)
+
+        photo_time = time.time() - time_elapsed
+        if user_triggered:      # triggered early by the user (small tolerance)
+            cycle_start = photo_time          # restart the cycle from here
+        else:
+            cycle_start += cycle_len          # stay on the fixed grid
+
         # print("color profile: largest_color, vibrant_color")
         # print(largest_color, vibrant_color)
         if diyVersion:    

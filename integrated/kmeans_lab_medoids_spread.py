@@ -74,6 +74,6 @@ def extract_palette(image_rgb, k=5):
         return DominantColors_sorted, dominant_counts_sorted
     
     except:
-        DominantColors = np.array([[255, 255, 255, 0]] * k)
+        DominantColors = np.array([[255, 255, 255]] * k)
         label_counts_sorted = [0]*k
         return DominantColors, label_counts_sorted
