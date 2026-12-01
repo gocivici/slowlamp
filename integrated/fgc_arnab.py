@@ -663,14 +663,14 @@ def capture_thread_target():
             send_hd108_colors_with_brightness(colors_16bit)
             send_hd108_colors_with_brightness(colors_16bit)
 
-        dominantColor(5, is_slow_track=True)  # Capture an initial image to establish a baseline
+        dominantColor(time.time() + 5, is_slow_track=True)  # Capture an initial image to establish a baseline
 
         if using_HD108_flag.is_set():
             colors_16bit = [(1, 0, 0, 0)]*num_leds
             send_hd108_colors_with_brightness(colors_16bit)
             send_hd108_colors_with_brightness(colors_16bit)
 
-        dominantColor(5, is_slow_track=True) # Capture a second image for animation to start with
+        dominantColor(time.time() + 5, is_slow_track=True) # Capture a second image for animation to start with
     else: 
         print("Existing data found. Starting from last known state.")
 
