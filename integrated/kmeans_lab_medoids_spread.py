@@ -6,7 +6,8 @@ MIN_SPREAD_DIST = 12  # LAB units — below this, fall back to most-frequent
 
 def extract_palette(image_rgb, k=5):
     pixels_rgb = image_rgb.reshape(-1, 3)
-    lab = cv2.cvtColor(pixels_rgb[np.newaxis, :, :], cv2.COLOR_RGB2LAB)
+    # float input gives true Lab (L 0-100); 8-bit input stretches L to 0-255
+    lab = cv2.cvtColor(pixels_rgb[np.newaxis, :, :].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
     lab_flat = lab.reshape(-1, 3).astype(np.float32)
 
     k_over = max(k + 1, k * OVERSAMPLE_FACTOR)
