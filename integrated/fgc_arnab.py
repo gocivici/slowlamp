@@ -317,12 +317,7 @@ def get_colors_from_difference(current_img, previous_img, num_colors, separate_v
     diff = diff1+diff2
 
     #adjustable threshold value original value =13
-    diff[abs(diff)<13]=0
-
-    #create mask based on threshold
-    gray = cv2.cvtColor(diff.astype(np.uint8), cv2.COLOR_RGB2GRAY) #rgb?
-    gray[np.abs(gray) < 5] = 0
-    fgmask = gray.astype(np.uint8)
+    fgmask = (np.max(diff, axis=2) >= 13).astype(np.uint8) * 255
 
     # morphological closing operation using ellipse
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5,5))
@@ -870,7 +865,7 @@ def interpolate_two_frames(key_frame1, key_frame2, animation_length):
         #TODO: not color correcting yet
         # input_pixels = correct_color_HD108.correct_color_from_lab(lab_full)
         # print(input_pixels[0])
-        input_pixels = np.clip(rgb_full*255, 0, 2**16-1).round()
+        input_pixels = np.clip(rgb_full*257, 0, 2**16-1).round()
         # print(input_pixels[0])
 
         input_brightness = np.clip((watt/base_watt)*10, 1, 6)
