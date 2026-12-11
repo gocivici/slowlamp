@@ -8,5 +8,5 @@
     "has_animation": true,
     "display_cv2_window" : true,
     "led_color_data_folder": "/home/slowlamp4/Documents/slowlamp/HD108/",
-    "camera_tuning_file": "/home/slowlamp4/Documents/slowlamp/integrated/imx477_lamp.json"
+    "camera_tuning_file": "/home/slowlamp4/Documents/slowlamp/integrated/imx477_lamp_4b.json"
 }

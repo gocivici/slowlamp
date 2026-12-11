@@ -84,6 +84,7 @@ if using_pi:
         if tuning_file_path != "":
             tuning = Picamera2.load_tuning_file(tuning_file_path) #imx477
             camera = Picamera2(tuning=tuning)
+            # camera = Picamera2()
         else: 
             camera = Picamera2()
         # exposure_time = [3000000, 2000000, 1000000, 500000, 250000, 125000, 62500]
