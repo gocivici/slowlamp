@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 import numpy as np
 
-src = Path("/usr/share/libcamera/ipa/rpi/vc4/imx477_scientific.json")
-dst = Path(__file__).resolve().parents[2] / "integrated" / "imx477_lamp.json"
+here = Path(__file__).resolve().parent
+src = here / "imx477_scientific_4b.json"
+dst = here / "imx477_lamp_4b.json"
 
 with open(src) as f:
     data = json.load(f)
@@ -30,4 +31,3 @@ with open(dst, "w") as f:
 
 print(f"Wrote {dst}")
 print(f'Line 95: config = camera.create_still_configuration(main={{"format": \'RGB888\', "size": (2028, 1520)}}, controls={{"AwbEnable": False, "ColourGains": {gains}}})')
-print(f"Test:    rpicam-hello --tuning-file {dst}")
