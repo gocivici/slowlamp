@@ -92,7 +92,8 @@ if using_pi:
         camera = Picamera2()
         exposure_time = [62500]
 
-    config = camera.create_still_configuration(main={"format": 'RGB888', "size":  (2028,1520)}, controls={"AwbEnable":0, "AwbMode": 3}) #DaylightMode=4, indoor=3
+    config = camera.create_still_configuration(main={"format": 'RGB888', "size": (2028,1520)},
+                                           controls={"AwbEnable": False, "ColourGains": (3.04, 1.66)})  # 4200 K
     camera.configure(config) 
 
     # camera.resolution= (2028,1520)
@@ -573,7 +574,7 @@ def dominantColor(deadline, is_slow_track = False):
     if display_cv2_window:
         canvas = display_diagnostic_at_main(canvas, prev_preview, curr_preview, diff_preview, vibrant_color, vr_count, supplemental_colors, supplemental_counts)
 
-    if not user_triggered and is_slow_track:
+    if not user_triggered and is_slow_track and supplemental_counts[0] > 0:
         record = [tuple(vibrant_color), vr_count,
             tuple(supplemental_colors[0]), supplemental_counts[0], tuple(supplemental_colors[1]), supplemental_counts[1],
             tuple(supplemental_colors[2]), supplemental_counts[2], tuple(supplemental_colors[3]), supplemental_counts[3], int(time.time()//3600)]
@@ -736,7 +737,16 @@ def init_tracks(trace, tracks):
         tracks.append(track) 
 
 def generate_frame_from_trace_tracks(trace, tracks):
-
+    
+    counts = np.array([trace.main_count]+[c for c in trace.supplemental_counts])
+    print("main_count", trace.main_count)
+    print("counts", counts)
+    total_count = np.sum(counts)
+    if total_count == 0:
+        row_data = np.zeros((num_leds*4 + 1))
+        row_data[0] = int(time.time()) # frame place holder
+        return helper_classes.convert_frame_to_oklab(row_data)
+    
     n, m = len(tracks), len(trace.supplemental_colors)
     cost_matrix = np.full((n, m), np.inf)
     
@@ -754,17 +764,7 @@ def generate_frame_from_trace_tracks(trace, tracks):
 
     # Update matched tracks (after linear sum assignment)
     for i, j in zip(row_ind, col_ind):
-        tracks[i].update_color(trace.supplemental_colors[j], trace.supplemental_counts[j])
-        
-    
-    counts = np.array([trace.main_count]+[c for c in trace.supplemental_counts])
-    print("main_count", trace.main_count)
-    print("counts", counts)
-    total_count = np.sum(counts)
-    if total_count == 0:
-        row_data = np.zeros((num_leds*4 + 1))
-        row_data[0] = int(time.time()) # frame place holder
-        return helper_classes.convert_frame_to_oklab(row_data)
+        tracks[i].update_color(trace.supplemental_colors[j], trace.supplemental_counts[j]) 
 
     counts_percentage = counts/total_count
     max_count_percentage = np.max(counts_percentage)
@@ -859,7 +859,7 @@ def interpolate_two_frames(key_frame1, key_frame2, animation_length):
 
         # lab_full = np.array(lab_full)
 
-        rgb_full = helper_classes.oklab_to_srgb_255(oklab_full)
+        rgb_full = helper_classes.oklab_to_linear_255(oklab_full)
         # print(rgb_full[0])
         
         #TODO: not color correcting yet
@@ -868,10 +868,10 @@ def interpolate_two_frames(key_frame1, key_frame2, animation_length):
         input_pixels = np.clip(rgb_full*257, 0, 2**16-1).round()
         # print(input_pixels[0])
 
-        input_brightness = np.clip((watt/base_watt)*10, 1, 6)
-        animation_brightness = helper_classes.interpolate_stretched(frame_indices, input_brightness, time_arr)
+        # input_brightness = np.clip((watt/base_watt)*10, 1, 6)
+        #animation_brightness = helper_classes.interpolate_stretched(frame_indices, input_brightness, time_arr)
 
-        animation_plan[:, i] = animation_brightness
+        animation_plan[:, i] = 6
         animation_plan[:, i+1 : i+4] = input_pixels
     
     return animation_plan

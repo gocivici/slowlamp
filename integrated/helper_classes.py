@@ -488,7 +488,7 @@ def gamut_map_oklab_perceptual(oklab_vec, max_iters=10):
     mapped = np.column_stack([best_L, best_C * a_norm, best_C * b_norm])
     return mapped[0] if squeeze else mapped
 
-def oklab_to_srgb_255(oklab_vec):
+def oklab_to_linear_255(oklab_vec):
     oklab_mapped = gamut_map_oklab_perceptual(oklab_vec)
     lsrgb = oklab_to_linear_srgb(oklab_mapped)
     # srgb = _linear_to_srgb(lsrgb)
