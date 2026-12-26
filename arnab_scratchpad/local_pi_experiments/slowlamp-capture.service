@@ -1,0 +1,16 @@
+[Unit]
+Description=Slow Lamp 30-Minute Headless Capture
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=slowlamp
+WorkingDirectory=/home/slowlamp/slowlamp
+ExecStart=/usr/bin/python3 -u /home/slowlamp/slowlamp/capture_only.py --out-dir /home/slowlamp/slowlamp_captures --start-delay-min 5 --interval-min 30
+Restart=on-failure
+RestartSec=15
+StandardOutput=append:/home/slowlamp/slowlamp_captures/capture.log
+StandardError=append:/home/slowlamp/slowlamp_captures/capture.log
+
+[Install]
+WantedBy=multi-user.target
